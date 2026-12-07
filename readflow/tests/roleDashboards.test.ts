@@ -196,6 +196,16 @@ test("Student without a Learning Room sees a Join Learning Room empty state", as
   assert.deepEqual([...empty[0].props.actions].map((a: { to: string }) => a.to), ["/dashboard/join-classroom"]);
 });
 
+test("Student can see assigned work when all joined rooms are personally archived", async () => {
+  const page = await mount("pages/StudentDashboard.tsx", learnerStubs("student", {
+    "/services/studentRoomArchive": {
+      getMyArchivedRooms: async () => ({ supported: true, roomIds: new Set(["r1", "r2"]) }),
+    },
+  }));
+  assert.equal(page.stats()["My Learning Rooms"], "0");
+  assert.deepEqual([...page.lists()[0].load.data].map((activity) => activity.id), ["x2", "x3"]);
+});
+
 test("Independent Learner dashboard needs no classroom and shows catalog, own uploads and eligible rewards", async () => {
   const page = await mount("pages/dashboard/IndependentLearnerDashboard.tsx", learnerStubs("general_user"));
   const stats = page.stats();

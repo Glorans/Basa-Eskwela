@@ -41,14 +41,13 @@ lock table public.profiles in share row exclusive mode;
 create table public.schools (
   id uuid primary key default gen_random_uuid(),
   name text not null check (name = btrim(name) and length(name) between 2 and 120),
-  code text not null check (code ~ '^[A-Z0-9][A-Z0-9-]{0,30}[A-Z0-9]$'),
+  code text not null constraint schools_code_key unique check (code ~ '^[A-Z0-9][A-Z0-9-]{0,30}[A-Z0-9]$'),
   status text not null default 'active' check (status in ('active', 'inactive')),
   is_legacy boolean not null default false,
   created_at timestamptz not null default now(),
   created_by uuid references public.profiles(id) on delete set null,
   updated_at timestamptz not null default now()
 );
-create unique index schools_code_key on public.schools (code);
 create unique index schools_name_key on public.schools (lower(name));
 create unique index schools_one_legacy_key on public.schools (is_legacy) where is_legacy;
 
