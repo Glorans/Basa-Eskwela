@@ -15,6 +15,8 @@ import "./CreateSchoolAdminPage.css";
 
 type FieldErrors = Partial<Record<"name" | "code", string>>;
 
+const DUPLICATE_CODE_MESSAGE = "A school with this code already exists. Choose a different code.";
+
 // M1 F8 Create School (System Admin only): name, unique code and status, and the list of schools. Schools are never
 // deleted; an inactive school keeps every account and record but accepts no new School Admins, Teachers or Students.
 // The server and the database re-check everything shown here.
@@ -47,10 +49,12 @@ export default function SchoolsPage() {
     event.preventDefault();
     if (submitting) return;
     const cleanName = normalizeSchoolName(name), cleanCode = normalizeSchoolCode(code);
+    const codeInUse = schools.some((school) => normalizeSchoolCode(school.code) === cleanCode);
     const nextErrors: FieldErrors = {
       name: cleanName.length >= 2 && cleanName.length <= 120 ? undefined : "Enter the school name (2 to 120 characters).",
-      code: SCHOOL_CODE_PATTERN.test(cleanCode) ? undefined : "Use 2 to 32 letters, numbers or hyphens (for example SCHOOL-2).",
+      code: codeInUse ? DUPLICATE_CODE_MESSAGE : undefined,
     };
+    if (!SCHOOL_CODE_PATTERN.test(cleanCode)) nextErrors.code = "Use 2 to 32 letters, numbers or hyphens (for example SCHOOL-2).";
     setErrors(nextErrors);
     setError(""); setSuccess("");
     if (Object.values(nextErrors).some(Boolean)) return;
@@ -109,14 +113,17 @@ export default function SchoolsPage() {
             {fieldError("name")}
           </label>
           <label>
-            <span>School code (unique identifier)</span>
+            <span>School code (unique identifier)</span> 
             <input type="text" autoComplete="off" maxLength={32} placeholder="For example: SCHOOL-2" value={code}
-              onChange={(event) => setCode(event.target.value)}
+              onChange={(event) => {
+                setCode(event.target.value);
+                setErrors((current) => ({ ...current, code: undefined }));
+              }}
               aria-invalid={Boolean(errors.code)} aria-describedby={errors.code ? "school-code-error" : undefined} disabled={submitting} />
             {fieldError("code")}
           </label>
           <label>
-            <span>Status</span>
+            <span>Status</span> 
             <select value={status} onChange={(event) => setStatus(event.target.value as School["status"])} disabled={submitting}>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>

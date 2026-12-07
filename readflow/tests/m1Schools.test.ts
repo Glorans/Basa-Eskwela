@@ -9,9 +9,10 @@ const require = createRequire(import.meta.url);
 
 type School = { id: string; name: string; code: string; status: "active" | "inactive"; isLegacy: boolean; schoolAdmins: number; teachers: number; students: number };
 
-function mountSchools(options: { fail?: string } = {}) {
+function mountSchools(options: { fail?: string; existingStatus?: School["status"] } = {}) {
   const runtime = createHookRuntime(require("react"));
-  const schools: School[] = [{ id: "s1", name: "School 1", code: "SCHOOL-1", status: "active", isLegacy: true, schoolAdmins: 3, teachers: 5, students: 39 }];
+  const schools: School[] = [{ id: "s1", name: "School 1", code: "SCHOOL-1", status: options.existingStatus ?? "active", isLegacy: true, schoolAdmins: 3, teachers: 5, students: 39 }];
+  const requests: object[] = [];
   const created: object[] = [];
   const updated: [string, object][] = [];
   const confirms: string[] = [];
@@ -27,6 +28,7 @@ function mountSchools(options: { fail?: string } = {}) {
         normalizeSchoolName: (value: string) => value.replace(/\s+/g, " ").trim(),
         listSchools: async () => schools.map((s) => ({ ...s })),
         createSchool: async (input: { name: string; code: string; status: School["status"] }) => {
+          requests.push(input);
           if (options.fail) throw new Error(options.fail);
           created.push(input);
           schools.push({ id: `s${schools.length + 1}`, ...input, isLegacy: false, schoolAdmins: 0, teachers: 0, students: 0 });
@@ -47,7 +49,7 @@ function mountSchools(options: { fail?: string } = {}) {
   const inputs = () => findAll(render(), (n) => n.type === "input");
   const type = (index: number, value: string) => { inputs()[index].props.onChange({ target: { value } }); render(); };
   const submit = async () => { findAll(render(), (n) => n.type === "form")[0].props.onSubmit({ preventDefault() {} }); await settle(); };
-  return { render, settle, type, submit, created, updated, confirms, text: () => textOf(render()) };
+  return { render, settle, type, submit, requests, created, updated, confirms, text: () => textOf(render()) };
 }
 
 test("F8 Create School: validates name and code, normalises them, and lists the new school", async () => {
@@ -67,14 +69,31 @@ test("F8 Create School: validates name and code, normalises them, and lists the 
   assert.match(m.text(), /Mabini ElementarySCHOOL-2Active000/);
 });
 
-test("F8: a server refusal (for example a duplicate code) is shown and nothing is listed", async () => {
+test("F8: a normalized code already used by an inactive school is rejected before submitting", async () => {
+  const m = mountSchools({ existingStatus: "inactive" });
+  m.render();
+  await m.settle();
+  m.type(0, "Another School");
+  m.type(1, " school-1 ");
+  await m.submit();
+  const error = findAll(m.render(), (n) => n.props?.id === "school-code-error")[0];
+  assert.match(textOf(error), /already exists/);
+  assert.equal(m.requests.length, 0);
+  m.type(1, "school-2");
+  assert.doesNotMatch(m.text(), /already exists/);
+  await m.submit();
+  assert.equal(m.created.length, 1);
+});
+
+test("F8: a server duplicate refusal is shown when the code is absent from the loaded list", async () => {
   const m = mountSchools({ fail: "A school with this code already exists. Choose a different code." });
   m.render();
   await m.settle();
   m.type(0, "Another School");
-  m.type(1, "SCHOOL-1");
+  m.type(1, "SCHOOL-2");
   await m.submit();
   assert.match(m.text(), /already exists/);
+  assert.equal(m.requests.length, 1);
   assert.doesNotMatch(m.text(), /Another School/);
 });
 

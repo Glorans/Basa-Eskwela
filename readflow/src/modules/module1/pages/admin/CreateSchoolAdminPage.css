@@ -31,6 +31,14 @@
 
 .create-school-admin-form input[aria-invalid="true"] { border-color: #a73535; }
 
+.create-school-admin-name-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.create-school-admin-name-fields input { min-width: 0; }
+
 .create-school-admin-form small {
   color: #9f1239;
   font-weight: 600;
@@ -55,6 +63,7 @@
 
 @media (max-width: 600px) {
   .create-school-admin-form { padding: 16px; }
+  .create-school-admin-name-fields { grid-template-columns: 1fr; }
   .create-school-admin-form button { align-self: stretch; }
 }
 
@@ -64,3 +73,16 @@
 .create-school-admin-form :is(select, textarea) { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; padding: 9px 11px; border: 1px solid #6f877a; border-radius: 8px; background: #fff; color: inherit; }
 .create-school-admin-form textarea { resize: vertical; }
 .create-school-admin-hint { margin: 0; line-height: 1.55; color: #3e5248; }
+
+.create-school-admin-capabilities {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f0f6f3;
+  color: #16342e;
+}
+
+.create-school-admin-capabilities h2 { margin: 0; font-size: 1rem; }
+.create-school-admin-capabilities ul { margin: 0; padding-inline-start: 20px; list-style: disc; }
+.create-school-admin-capabilities li + li { margin-top: 4px; }
