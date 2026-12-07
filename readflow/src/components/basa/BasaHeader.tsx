@@ -3,6 +3,7 @@ import { Menu } from "lucide-react";
 import ProfileDropdown from "./ProfileDropdown";
 import ImagePlaceholder from "./ImagePlaceholder";
 import { BASA_IMAGES } from "../../assets/basaImages";
+import StudentNotificationBell from "../../modules/module4/components/StudentNotificationBell";
 import "./BasaHeader.css";
 
 interface BasaHeaderProps {
@@ -39,6 +40,7 @@ export default function BasaHeader({ onMenuClick, xp, onProfileOpen, menuExpande
             <ImagePlaceholder src={BASA_IMAGES.xpStar} alt="XP star icon" className="basa-xp-star" width={20} height={20} />
           </span>
         )}
+        <StudentNotificationBell onOpen={onProfileOpen} />
         <ProfileDropdown settingsPath="/dashboard/settings" onOpen={onProfileOpen} />
       </div>
     </header>

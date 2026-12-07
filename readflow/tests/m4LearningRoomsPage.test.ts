@@ -17,7 +17,7 @@ function compile(code: string, requireFn: (id: string) => any) {
   } }).outputText, { module, exports: module.exports, require: requireFn });
   return module.exports;
 }
-const learningRoomForm = compile(formSource, (id) => require(id));
+const learningRoomForm = compile(formSource, (id) => require(id.endsWith("/constants/classroomOptions.ts") ? "../src/modules/module4/constants/classroomOptions.ts" : id));
 function expand(tree: any): any {
   if (Array.isArray(tree)) return tree.map(expand);
   if (!tree || typeof tree !== "object") return tree;
@@ -68,7 +68,7 @@ async function fixture(rooms: any[] = [], fail = false) {
           if (fail) throw new Error("Failed");
           return { id: "new-room", room_name: input.roomName, room_code: "ABC123" };
         },
-      } : require(id),
+      } : require(id.endsWith("/constants/classroomOptions.ts") ? "../src/modules/module4/constants/classroomOptions.ts" : id),
   });
   function render() {
     cursor = 0;
@@ -104,13 +104,14 @@ for (const rooms of [[], [{ id: "old", room_name: "Existing class", room_code: "
 test("successful creation restores the updated list and prevents cancel during submission", async () => {
   const f = await fixture();
   f.button("+ Create Learning Room").props.onClick();
-  f.field("roomName").props.onChange({ target: { value: "New class" } });
+  f.field("roomName").props.onChange({ target: { value: "Room 101" } });
+    f.field("section").props.onChange({ target: { value: "Section A" } });
   f.field("subject").props.onChange({ target: { value: "en" } });
   const pending = f.submit();
   assert.equal(f.button("Cancel").props.disabled, true);
   await pending;
   assert.equal(find(f.render(), n => n.type === "form"), undefined);
-  assert.match(JSON.stringify(f.render()), /Your Learning Rooms[\s\S]*New class/);
+  assert.match(JSON.stringify(f.render()), /Your Learning Rooms[\s\S]*Room 101/);
   assert.equal(f.calls.length, 1);
 });
 
@@ -119,14 +120,14 @@ test("validation and failed creation retain the form and entered fields", async 
   f.button("+ Create Learning Room").props.onClick();
   assert.equal(f.field("roomName").props.required, true);
   await f.submit();
-  assert.match(JSON.stringify(f.render()), /Room name is required/);
+  assert.match(JSON.stringify(f.render()), /Please select Room 101 through Room 105/);
   assert.equal(f.calls.length, 0);
-  for (const [id, value] of [["roomName", "My class"], ["section", "Section A"], ["description", "Reading"], ["subject", "fil"]]) {
+  for (const [id, value] of [["roomName", "Room 102"], ["section", "Section A"], ["description", "Reading"], ["subject", "fil"]]) {
     f.field(id).props.onChange({ target: { value } });
   }
   await f.submit();
   assert.match(JSON.stringify(f.render()), /Unable to create learning room/);
-  assert.equal(f.field("roomName").props.value, "My class");
+  assert.equal(f.field("roomName").props.value, "Room 102");
   assert.equal(f.field("section").props.value, "Section A");
   assert.equal(f.field("description").props.value, "Reading");
   assert.doesNotMatch(JSON.stringify(f.render()), /Your Learning Rooms|No learning rooms yet/);
@@ -136,7 +137,8 @@ for (const subject of ["en", "fil"]) {
   test(`room creation requires and saves the ${subject} subject`, async () => {
     const f = await fixture();
     f.button("+ Create Learning Room").props.onClick();
-    f.field("roomName").props.onChange({ target: { value: "New class" } });
+    f.field("roomName").props.onChange({ target: { value: "Room 101" } });
+    f.field("section").props.onChange({ target: { value: "Section A" } });
     assert.equal(f.field("subject").props.required, true);
     await f.submit();
     assert.equal(f.calls.length, 0);
@@ -149,22 +151,49 @@ for (const subject of ["en", "fil"]) {
   });
 }
 
-test("create form wording matches its validation: only room name and subject are required", async () => {
+test("create form wording matches its validation: room name, section and subject are required", async () => {
   const f = await fixture();
   f.button("+ Create Learning Room").props.onClick();
   const text = JSON.stringify(f.render());
-  assert.equal(f.field("roomName").props.placeholder, "e.g., Grade 5 Reading Group A");
-  assert.equal(f.field("section").props.placeholder, "e.g., Rizal");
+  assert.equal(f.field("roomName").type, "select");
+  assert.match(text, /Select Room Name/);
+  assert.equal(f.field("section").type, "select");
   assert.equal(f.field("description").props.placeholder, "e.g., Reading activities for Grade 5 students");
-  assert.match(text, /Section \(optional\)/);
+  assert.match(text, /Select Section/);
   assert.match(text, /Description \(optional\)/);
   assert.equal(f.field("roomName").props.required, true);
-  assert.equal(f.field("section").props.required, undefined);
+  assert.equal(f.field("section").props.required, true);
   assert.equal(f.field("description").props.required, undefined);
   const subject = f.field("subject");
   assert.equal(subject.props.required, true);
   assert.equal(subject.props["aria-describedby"], "subjectHelp");
-  assert.deepEqual([subject.props.children].flat().map((o: any) => [o.props.value, o.props.children]),
-    [["", "Choose a subject"], ["en", "English"], ["fil", "Filipino"]]);
+  assert.deepEqual([subject.props.children].flat(Infinity).map((o: any) => [o.props.value, o.props.children]),
+    [["", "Select Subject"], ["en", "English"], ["fil", "Filipino"]]);
   assert.equal(f.field("subjectHelp").props.children, "Only reading materials matching this subject can be assigned to the room.");
 });
+
+for (const section of ["", "Rizal", "Section F"]) {
+  test(`creation rejects nonstandard section ${JSON.stringify(section)}`, async () => {
+    const f = await fixture();
+    f.button("+ Create Learning Room").props.onClick();
+    for (const [id, value] of [["roomName", "Room 101"], ["subject", "en"], ["section", section]]) {
+      f.field(id).props.onChange({ target: { value } });
+    }
+    await f.submit();
+    assert.equal(f.calls.length, 0);
+    assert.match(JSON.stringify(f.render()), /Please select Section A through Section E/);
+  });
+}
+
+for (const roomName of ["", "Room 106", "Custom room"]) {
+  test(`creation rejects an unsupported room name ${JSON.stringify(roomName)}`, async () => {
+    const f = await fixture();
+    f.button("+ Create Learning Room").props.onClick();
+    for (const [id, value] of [["roomName", roomName], ["subject", "en"], ["section", "Section A"]]) {
+      f.field(id).props.onChange({ target: { value } });
+    }
+    await f.submit();
+    assert.equal(f.calls.length, 0);
+    assert.match(JSON.stringify(f.render()), /Please select Room 101 through Room 105/);
+  });
+}

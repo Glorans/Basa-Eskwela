@@ -173,10 +173,10 @@ async function mountRooms(actions: string[], { createError }: { createError?: Er
       adminCreateClassroom: async (input: unknown) => {
         log.push(["adminCreateClassroom", input]);
         if (createError) throw createError;
-        return { id: "new", room_name: "Grade 4 Readers", room_code: "NEWROOM2", created_at: "2026-11-10", section: null, description: null };
+        return { id: "new", room_name: "Room 101", room_code: "NEWROOM2", created_at: "2026-11-10", section: null, description: null };
       },
     };
-    return require(id);
+    return require(id.endsWith("/constants/classroomOptions.ts") ? "../src/modules/module4/constants/classroomOptions.ts" : id);
   };
   const page = loadComponentModule(pageUrl, stub, { console: { error() {} } });
   const view = () => expand(runtime.render(page.default, {}));
@@ -207,17 +207,18 @@ test("Admin creates a room for a selected approved Teacher with the shared Teach
   // Same fields and validation as the Teacher form.
   assert.equal(page.byId("roomName").props.required, true);
   assert.equal(page.byId("subject").props.required, true);
-  page.change("roomName", "Grade 4 Readers");
+  page.change("roomName", "Room 101");
   page.change("subject", "en");
+  page.change("section", "Section A");
   await page.submit();
   assert.match(page.text(), /Select an approved Teacher/);
   assert.equal(page.log.length, 0);
   page.change("roomTeacher", "t2");
-  page.change("section", "Rizal");
+  page.change("section", "Section A");
   await page.submit();
-  assert.deepEqual(JSON.parse(JSON.stringify(page.log)), [["adminCreateClassroom", { teacherId: "t2", subject: "en", roomName: "Grade 4 Readers", section: "Rizal", description: "" }]]);
-  assert.match(page.text(), /"Grade 4 Readers" was created for Mr\. Santos\. Room code: NEWROOM2/);
-  assert.match(page.text(), /Grade 4 Readers[\s\S]*Existing room/);
+  assert.deepEqual(JSON.parse(JSON.stringify(page.log)), [["adminCreateClassroom", { teacherId: "t2", subject: "en", roomName: "Room 101", section: "Section A", description: "" }]]);
+  assert.match(page.text(), /"Room 101" was created for Mr\. Santos\. Room code: NEWROOM2/);
+  assert.match(page.text(), /Room 101[\s\S]*Existing room/);
   assert.equal(findAll(page.view(), (node) => node.type === "form").length, 0);
 });
 
@@ -225,11 +226,12 @@ test("a failed Admin creation keeps the form and the entered fields", async () =
   const page = await mountRooms(["create_room"], { createError: new Error("That room code was just taken. Please try again.") });
   await page.open();
   page.change("roomTeacher", "t1");
-  page.change("roomName", "Klase");
+  page.change("roomName", "Room 102");
   page.change("subject", "fil");
+  page.change("section", "Section B");
   await page.submit();
   assert.match(page.text(), /That room code was just taken/);
-  assert.equal(page.byId("roomName").props.value, "Klase");
+  assert.equal(page.byId("roomName").props.value, "Room 102");
   assert.equal(page.byId("roomTeacher").props.value, "t1");
 });
 

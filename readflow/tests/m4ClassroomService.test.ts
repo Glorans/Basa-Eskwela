@@ -383,3 +383,40 @@ test("setting a legacy room subject passes Teacher-facing refusals through and h
   replies = [{ data: null, error: { code: "XX000", message: "internal detail at line 4" } }];
   await assert.rejects(service.setLegacyRoomSubject("room-1", "en"), (error: Error) => !/internal detail/.test(error.message) && /Nothing was changed/.test(error.message));
 });
+
+for (const subject of ["en", "fil"] as const) {
+  test(`standard classroom values survive create, retrieve and edit (${subject})`, async () => {
+    const created = { ...room, subject, section: "Section A" };
+    respond(ok(null), ok(created));
+    assert.deepEqual(await service.createClassroom({ teacherId: "user-1", roomName: "Readers", subject, section: "Section A", description: "" }), created);
+    assert.equal((ops("insert")[0][0] as any).section, "Section A");
+    assert.equal((ops("insert")[0][0] as any).subject, subject);
+    respond(ok(created));
+    assert.deepEqual(await service.getClassroomById(created.id), created);
+    const edited = { ...created, section: "Section E" };
+    respond(ok(edited));
+    assert.deepEqual(await service.updateClassroom(created.id, { roomName: "Readers", section: "Section E", description: "" }), edited);
+    assert.equal((ops("update")[0][0] as any).section, "Section E");
+    respond(ok(edited));
+    assert.deepEqual(await service.getClassroomById(created.id), edited);
+  });
+}
+
+for (const roomName of ["Room 101", "Room 102", "Room 103", "Room 104", "Room 105"]) {
+  test(`${roomName} is sent unchanged to Supabase by Teacher and Admin create/edit`, async () => {
+    const saved = { ...room, room_name: roomName, subject: "en" };
+    const input = { teacherId: "user-1", subject: "en" as const, roomName, section: "Section A", description: "" };
+    respond(ok(null), ok(saved));
+    assert.equal((await service.createClassroom(input)).room_name, roomName);
+    assert.equal((ops("insert")[0][0] as any).room_name, roomName);
+    respond(ok(saved));
+    assert.equal((await service.updateClassroom(room.id, input)).room_name, roomName);
+    assert.equal((ops("update")[0][0] as any).room_name, roomName);
+    respond(ok(null), ok(saved));
+    assert.equal((await service.adminCreateClassroom(input)).room_name, roomName);
+    assert.equal((ops("rpc").at(-1)![1] as any).p_room_name, roomName);
+    respond(ok(saved));
+    assert.equal((await service.adminUpdateClassroom(room.id, input)).room_name, roomName);
+    assert.equal((ops("rpc").at(-1)![1] as any).p_room_name, roomName);
+  });
+}

@@ -106,8 +106,9 @@ test("M4 classroom service preserves enrollment and assignment contracts", async
     });
     await t.test("a module deadline is sent only when the teacher sets one", async () => {
       respond(null);
-      await service.assignModuleToRoom("room", "module", "teacher", "2026-11-20T08:45:00.000Z");
-      assert.deepEqual(calls.find((call) => call.operation === "insert")?.args, [{ room_id: "room", module_id: "module", assigned_by: "teacher", due_at: "2026-11-20T08:45:00.000Z" }]);
+      const deadline = new Date(Date.now() + 86_400_000).toISOString();
+      await service.assignModuleToRoom("room", "module", "teacher", deadline);
+      assert.deepEqual(calls.find((call) => call.operation === "insert")?.args, [{ room_id: "room", module_id: "module", assigned_by: "teacher", due_at: deadline }]);
     });
     await t.test("deleted, unpublished, and unavailable module assignments are omitted", async () => {
       respond([

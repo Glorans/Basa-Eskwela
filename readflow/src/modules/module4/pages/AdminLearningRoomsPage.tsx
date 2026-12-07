@@ -1,3 +1,4 @@
+import { isValidClassroomRoomName, isValidClassroomSection } from "../constants/classroomOptions.ts";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../lib/supabaseClient";
@@ -74,10 +75,15 @@ export default function AdminLearningRoomsPage() {
       setFormError("Select an approved Teacher for this learning room.");
       return;
     }
-    if (!roomName.trim()) {
-      setFormError("Room name is required.");
+    if (!isValidClassroomRoomName(roomName)) {
+      setFormError("Please select Room 101 through Room 105.");
       return;
     }
+    if (!isValidClassroomSection(section)) {
+      setFormError("Please select Section A through Section E.");
+      return;
+    }
+
     if (!subject) {
       setFormError("Please select English or Filipino.");
       return;

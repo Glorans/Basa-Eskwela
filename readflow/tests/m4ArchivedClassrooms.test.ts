@@ -17,7 +17,7 @@ async function mount(path: string, stubs: (id: string) => unknown, renders = 4) 
   const runtime = createHookRuntime(require("react"));
   const page = loadComponentModule(new URL(`../src/${path}`, import.meta.url), (id) => {
     if (id === "react") return runtime.react;
-    if (id === "react/jsx-runtime") return require(id);
+    if (id === "react/jsx-runtime" || id.endsWith("/constants/classroomOptions.ts")) return require(id.endsWith("/constants/classroomOptions.ts") ? "../src/modules/module4/constants/classroomOptions.ts" : id);
     const stub = stubs(id);
     if (stub !== undefined) return stub;
     if (id.endsWith(".css")) return {};

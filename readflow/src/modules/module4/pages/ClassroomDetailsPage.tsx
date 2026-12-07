@@ -1,3 +1,4 @@
+import { CLASSROOM_OPTIONS, isValidClassroomRoomName, isValidClassroomSection } from "../constants/classroomOptions.ts";
 import { confirmReadFlow, showReadFlowDialog } from "../../../components/ReadFlowDialog";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -230,16 +231,20 @@ function ClassroomInfoSection({
             Room Name
           </label>
 
-          <input
+          <select
             id="roomName"
-            type="text"
             value={roomName}
-            onChange={(event) =>
-              onRoomNameChange(event.target.value)
-            }
+            onChange={(event) => onRoomNameChange(event.target.value)}
             required
+            disabled={saving}
             className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition focus:border-[#f7cf4a]"
-          />
+          >
+            <option value="">Select Room Name</option>
+            {classroom.room_name && !CLASSROOM_OPTIONS.roomNames.some(value => value === classroom.room_name) && (
+              <option value={classroom.room_name}>{classroom.room_name} (existing)</option>
+            )}
+            {CLASSROOM_OPTIONS.roomNames.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
         </div>
 
         <div>
@@ -250,15 +255,20 @@ function ClassroomInfoSection({
             Section
           </label>
 
-          <input
+          <select
             id="section"
-            type="text"
             value={section}
-            onChange={(event) =>
-              onSectionChange(event.target.value)
-            }
+            required={Boolean(classroom.section)}
+            disabled={saving}
+            onChange={(event) => onSectionChange(event.target.value)}
             className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition focus:border-[#f7cf4a]"
-          />
+          >
+            <option value="" disabled={Boolean(classroom.section)}>{classroom.section ? "Select Section" : "No section (existing)"}</option>
+            {classroom.section && !CLASSROOM_OPTIONS.sections.some(value => value === classroom.section) && (
+              <option value={classroom.section}>{classroom.section} (existing)</option>
+            )}
+            {CLASSROOM_OPTIONS.sections.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
         </div>
       </div>
 
@@ -279,6 +289,16 @@ function ClassroomInfoSection({
           rows={4}
           className="w-full resize-none rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition focus:border-[#f7cf4a]"
         />
+      </div>
+
+      <div className="mt-5">
+        <label htmlFor="editSubject" className="mb-2 block text-sm font-bold text-[#173f3b]">Subject</label>
+        <select id="editSubject" value={classroom.subject ?? ""} disabled
+          className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b]">
+          <option value="">No saved subject (existing classroom)</option>
+          {CLASSROOM_OPTIONS.subjects.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+        </select>
+        <p className="mt-1 text-sm text-[#5c7471]">Saved subjects are locked to preserve activity assignments.</p>
       </div>
 
       <div className="mt-5 rounded-2xl bg-white/70 px-4 py-3">
@@ -407,6 +427,7 @@ function ModuleAssignmentSection({
         </button>}
       </div>
 
+      {moduleError && <p role="alert" className="mt-3 text-sm font-bold text-[#a9443c]">{moduleError}</p>}
       {/* Assign Module */}
       {showModuleForm && (
         <form
@@ -533,7 +554,6 @@ function ModuleAssignmentSection({
             </fieldset>
           )}
 
-          <p role="alert" className="mt-3 text-sm font-bold text-[#a9443c]">{moduleError}</p>
           {!roomLanguage ? (
             <p className="mt-3 text-sm text-[#6d8582]">
               Select the classroom language to see matching modules.
@@ -949,8 +969,8 @@ export default function ClassroomDetailsPage({ workspace = "teacher" }: { worksp
       return;
     }
 
-    if (!roomName.trim()) {
-      await showReadFlowDialog("Room name is required.");
+    if (!isValidClassroomRoomName(roomName, classroom.room_name)) {
+      await showReadFlowDialog("Please select Room 101 through Room 105 or retain the existing room name.");
       return;
     }
 
@@ -958,6 +978,9 @@ export default function ClassroomDetailsPage({ workspace = "teacher" }: { worksp
       savingRoom.current = true;
       setSaving(true);
 
+      if (!isValidClassroomSection(section, classroom.section)) {
+        throw new Error("Please select Section A through Section E.");
+      }
       const input = { roomName, section, description };
       const updatedRoom = isAdmin ? await adminUpdateClassroom(roomId, input) : await updateClassroom(roomId, input);
 
@@ -1024,6 +1047,13 @@ export default function ClassroomDetailsPage({ workspace = "teacher" }: { worksp
     try {
       moduleRequestPending.current = true;
       setAssigningModule(true);
+      const confirmed = await confirmReadFlow(
+        `Reading module: ${publishedModules.find((module) => module.id === selectedModuleId)?.title}
+Classroom: ${classroom?.room_name}
+Due date: ${dueAt ? formatDueDateTime(dueAt) : "No due date"}`,
+        { title: "Confirm Assignment", confirm: "Confirm Assignment", cancel: "Cancel" },
+      );
+      if (!confirmed) return;
 
       const {
         data: { user },
@@ -1046,9 +1076,17 @@ export default function ClassroomDetailsPage({ workspace = "teacher" }: { worksp
         await assignModuleToRoom(roomId, selectedModuleId, user.id, dueAt);
       }
 
-      const updatedAssignments = await getAssignedModules(roomId, { includeRemoved: true });
-
-      setAssignedModules(updatedAssignments);
+      // The saved assignment is the notification source. A refresh failure must not
+      // misreport this successful write or encourage another submission.
+      await showReadFlowDialog(
+        "Reading module successfully assigned. Students have been notified.",
+        "success",
+      );
+      try {
+        setAssignedModules(await getAssignedModules(roomId, { includeRemoved: true }));
+      } catch {
+        setModuleError("The reading module was assigned, but the list could not refresh. Reload the classroom to see it.");
+      }
       setSelectedModuleId("");
       setModuleDueAt("");
       setModuleTargeting("whole_class");
