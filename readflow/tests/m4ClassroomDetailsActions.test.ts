@@ -33,6 +33,8 @@ type Options = {
   removeError?: unknown;
   assignError?: unknown;
   confirm?: boolean;
+  assignmentConfirm?: boolean;
+  refreshError?: boolean;
   user?: { id: string } | null;
   /** True once the proposed due-date and unassign migrations are applied. */
   optionalColumns?: boolean;
@@ -115,6 +117,7 @@ async function mount(options: Options = {}) {
     getPublishedModules: async () => modules.map((module) => ({ ...module })),
     getAssignedModules: async (roomId: string) => {
       calls.push(["getAssignedModules", roomId]);
+      if (options.refreshError && assigned.length) throw new Error("offline");
       return assigned.map((module) => ({ ...module }));
     },
     getUploadedReadingMaterials: async (...args: unknown[]) => {
@@ -175,7 +178,7 @@ async function mount(options: Options = {}) {
     if (id === "react-router-dom") return { useParams: () => ({ roomId: "room" }), Link: "a" };
     if (id.endsWith("/ReadFlowDialog")) {
       return {
-        confirmReadFlow: async (message: string) => { prompts.push(message); return options.confirm ?? true; },
+        confirmReadFlow: async (message: string) => { prompts.push(message); return message.startsWith("Reading module:") ? options.assignmentConfirm ?? options.confirm ?? true : options.confirm ?? true; },
         showReadFlowDialog: async (message: string) => { dialogs.push(message); return true; },
       };
     }
@@ -197,7 +200,7 @@ async function mount(options: Options = {}) {
         props.archiveSupported && h("button", { onClick: props.onToggleArchive, disabled: props.archiveBusy },
           props.archived ? "Restore Learning Room" : "Archive Learning Room"));
     } };
-    return require(id);
+    return require(id.endsWith("/constants/classroomOptions.ts") ? "../src/modules/module4/constants/classroomOptions.ts" : id);
   };
   const page = loadComponentModule(pageUrl, stub, {
     console: { error() {} },
@@ -258,14 +261,14 @@ test("editing the room saves the trimmed fields, closes the form and shows the s
   assert.equal(page.heading(), "Readers");
   page.click("Edit Learning Room");
   assert.equal(page.byId("roomName").props.value, "Readers");
-  page.change("roomName", "  Story Club ");
-  page.change("section", "Grade 5");
+  page.change("roomName", "Room 105");
+  page.change("section", "Section E");
   page.change("description", "");
   await page.submit("roomName");
-  assert.deepEqual(page.calls, [["updateClassroom", "room", { roomName: "  Story Club ", section: "Grade 5", description: "" }]]);
+  assert.deepEqual(page.calls, [["updateClassroom", "room", { roomName: "Room 105", section: "Section E", description: "" }]]);
   assert.equal(page.byId("roomName"), undefined);
-  assert.equal(page.heading(), "Story Club");
-  assert.match(page.text(), /Grade 5/);
+  assert.equal(page.heading(), "Room 105");
+  assert.match(page.text(), /Section E/);
   assert.doesNotMatch(page.text(), /Morning class/);
   assert.deepEqual(page.dialogs, []);
 });
@@ -277,10 +280,10 @@ for (const [label, error, message] of [
   test(`a failed room update shows ${label} and keeps the form and the saved room`, async () => {
     const page = await mount({ updateError: error });
     page.click("Edit Learning Room");
-    page.change("roomName", "Story Club");
+    page.change("roomName", "Room 105");
     await page.submit("roomName");
     assert.deepEqual(page.dialogs, [message]);
-    assert.equal(page.byId("roomName").props.value, "Story Club");
+    assert.equal(page.byId("roomName").props.value, "Room 105");
     assert.equal(page.button("Save Changes").props.disabled, false);
     page.click("Cancel");
     assert.equal(page.heading(), "Readers");
@@ -292,7 +295,7 @@ test("a blank room name is refused before saving", async () => {
   page.click("Edit Learning Room");
   page.change("roomName", "   ");
   await page.submit("roomName");
-  assert.deepEqual(page.dialogs, ["Room name is required."]);
+  assert.deepEqual(page.dialogs, ["Please select Room 101 through Room 105 or retain the existing room name."]);
   assert.deepEqual(page.calls, []);
   assert.equal(page.byId("roomName").props.value, "   ");
 });
@@ -300,7 +303,7 @@ test("a blank room name is refused before saving", async () => {
 test("cancelling an edit discards typed changes", async () => {
   const page = await mount();
   page.click("Edit Learning Room");
-  page.change("roomName", "Story Club");
+  page.change("roomName", "Room 105");
   page.click("Cancel");
   assert.equal(page.heading(), "Readers");
   page.click("Edit Learning Room");
@@ -360,6 +363,8 @@ test("assigning a module saves it for the signed-in teacher, reloads the list an
   assert.match(page.text(), /Fables/);
   assert.match(page.text(), new RegExp(overview(2, 1)));
   assert.equal(page.alert(), "");
+  assert.match(page.prompts[0], /Reading module: Fables\nClassroom: Readers\nDue date: No due date/);
+  assert.ok(page.dialogs.includes("Reading module successfully assigned. Students have been notified."));
   // The assigned module is no longer offered.
   page.click("Assign Module");
   const options = findAll(page.byId("readingModule"), (node) => node.type === "option").map((node) => node.props.value);
@@ -377,6 +382,7 @@ for (const [label, options] of [
     page.change("readingModule", "mod-1");
     await page.submit("readingModule");
     assert.equal(page.alert(), "Unable to assign reading module.");
+    assert.equal(page.dialogs.length, 0, "failed assignments never announce notifications");
     assert.equal(page.byId("readingModule").props.value, "mod-1");
     assert.equal(page.button("Assign Module").props.disabled, false);
     assert.match(page.text(), /No reading modules assigned yet/);
@@ -460,7 +466,7 @@ test("an optional module deadline is saved and shown; empty means no deadline", 
 });
 
 test("declining the module removal confirmation changes nothing", async () => {
-  const page = await mount({ optionalColumns: true, confirm: false });
+  const page = await mount({ optionalColumns: true, confirm: false, assignmentConfirm: true });
   await assignFables(page);
   page.calls.length = 0;
   await page.clickFor("Fables", "Remove");
@@ -720,10 +726,10 @@ test("Admin mode with the migration: edits save through the audited Admin functi
   for (let i = 0; i < 3; i++) await tick();
   page.calls.length = 0;
   page.click("Edit Learning Room");
-  page.change("roomName", "  Story Club ");
+  page.change("roomName", "Room 105");
   await page.submit("roomName");
-  assert.deepEqual(page.calls, [["adminUpdateClassroom", "room", { roomName: "  Story Club ", section: "Grade 4", description: "Morning class" }]]);
-  assert.equal(page.heading(), "Story Club");
+  assert.deepEqual(page.calls, [["adminUpdateClassroom", "room", { roomName: "Room 105", section: "Grade 4", description: "Morning class" }]]);
+  assert.equal(page.heading(), "Room 105");
 });
 
 test("Admin mode assigns a whole-class module through the Admin path, never as the Teacher", async () => {
@@ -802,4 +808,50 @@ test("Admin mode with F7 can remove and restore an activity", async () => {
   for (let i = 0; i < 3; i++) await tick();
   await page.clickFor("Kite story", "Remove");
   assert.deepEqual(page.calls.filter((call) => call[0] === "setReadingActivityRemoved"), [["setReadingActivityRemoved", "act-1", true]]);
+});
+
+for (const workspace of ["teacher", "admin"] as const) {
+  test(`${workspace} edit retains legacy room names in the required dropdown`, async () => {
+    const page = await mount({ workspace, adminActions: ["update_room"] });
+    for (let i = 0; i < 3; i++) await tick();
+    page.click("Edit Learning Room");
+    const field = page.byId("roomName");
+    assert.equal(field.type, "select");
+    assert.equal(field.props.required, true);
+    assert.deepEqual(findAll(field, node => node.type === "option").map(node => node.props.value),
+      ["", "Readers", "Room 101", "Room 102", "Room 103", "Room 104", "Room 105"]);
+    await page.submit("roomName");
+    assert.equal(page.heading(), "Readers");
+  });
+}
+
+ test("cancelling module assignment keeps the selection and performs no write", async () => {
+  const page = await mount({ assignmentConfirm: false });
+  page.click("Assign Module");
+  page.change("moduleLanguage", "en");
+  page.change("readingModule", "mod-1");
+  await page.submit("readingModule");
+  assert.deepEqual(page.calls, []);
+  assert.equal(page.dialogs.length, 0);
+  assert.equal(page.byId("readingModule").props.value, "mod-1");
+  await page.submit("readingModule");
+  assert.equal(page.prompts.length, 2, "cancellation releases the submission guard");
+ });
+
+test("repeated module submissions create one assignment and one confirmation", async () => {
+  const page = await mount();
+  page.click("Assign Module");
+  page.change("moduleLanguage", "en");
+  page.change("readingModule", "mod-1");
+  await Promise.all([page.submit("readingModule"), page.submit("readingModule")]);
+  assert.equal(page.prompts.length, 1);
+  assert.equal(page.calls.filter(call => call[0] === "assignModuleToRoom").length, 1);
+});
+
+test("a failed module list refresh preserves successful assignment feedback", async () => {
+  const page = await mount({ refreshError: true });
+  await assignFables(page);
+  assert.ok(page.dialogs.includes("Reading module successfully assigned. Students have been notified."));
+  assert.match(page.alert(), /was assigned, but the list could not refresh/);
+  assert.equal(page.byId("readingModule"), undefined);
 });

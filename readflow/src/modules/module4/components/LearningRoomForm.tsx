@@ -1,3 +1,4 @@
+import { CLASSROOM_OPTIONS } from "../constants/classroomOptions.ts";
 import type { ReactNode } from "react";
 import type { ReadingLanguage } from "../services/classroomService";
 
@@ -50,15 +51,17 @@ export default function LearningRoomForm({
             Room Name <span className="text-[#e45f55]">*</span>
           </label>
 
-          <input
+          <select
             id="roomName"
-            type="text"
             value={roomName}
             onChange={(event) => onRoomNameChange(event.target.value)}
-            placeholder="e.g., Grade 5 Reading Group A"
             required
-            className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition placeholder:text-gray-400 focus:border-[#f7cf4a]"
-          />
+            disabled={creating}
+            className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition focus:border-[#f7cf4a]"
+          >
+            <option value="">Select Room Name</option>
+            {CLASSROOM_OPTIONS.roomNames.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
         </div>
 
         <div>
@@ -66,17 +69,20 @@ export default function LearningRoomForm({
             htmlFor="section"
             className="mb-2 block text-sm font-bold text-[#173f3b]"
           >
-            Section (optional)
+            Section <span className="text-[#e45f55]">*</span>
           </label>
 
-          <input
+          <select
             id="section"
-            type="text"
             value={section}
+            required
+            disabled={creating}
             onChange={(event) => onSectionChange(event.target.value)}
-            placeholder="e.g., Rizal"
-            className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition placeholder:text-gray-400 focus:border-[#f7cf4a]"
-          />
+            className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition focus:border-[#f7cf4a]"
+          >
+            <option value="">Select Section</option>
+            {CLASSROOM_OPTIONS.sections.map(value => <option key={value} value={value}>{value}</option>)}
+          </select>
         </div>
       </div>
 
@@ -87,9 +93,8 @@ export default function LearningRoomForm({
         <select id="subject" value={subject} required disabled={creating} aria-describedby="subjectHelp"
           onChange={(event) => onSubjectChange(event.target.value as ReadingLanguage | "")}
           className="w-full rounded-xl border-2 border-transparent bg-white px-4 py-3 text-[#173f3b] outline-none transition focus:border-[#f7cf4a]">
-          <option value="">Choose a subject</option>
-          <option value="en">English</option>
-          <option value="fil">Filipino</option>
+          <option value="">Select Subject</option>
+          {CLASSROOM_OPTIONS.subjects.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
         <p id="subjectHelp" className="mt-1 text-sm text-[#5c7471]">
           Only reading materials matching this subject can be assigned to the room.

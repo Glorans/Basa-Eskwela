@@ -1,3 +1,4 @@
+import { isValidClassroomRoomName, isValidClassroomSection } from "../constants/classroomOptions.ts";
 import { useEffect, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
 import {
@@ -60,8 +61,13 @@ export default function LearningRoomsPage() {
   ) {
     event.preventDefault();
 
-    if (!roomName.trim()) {
-      setError("Room name is required.");
+    if (!isValidClassroomRoomName(roomName)) {
+      setError("Please select Room 101 through Room 105.");
+      return;
+    }
+
+    if (!isValidClassroomSection(section)) {
+      setError("Please select Section A through Section E.");
       return;
     }
 
