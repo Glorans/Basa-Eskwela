@@ -191,9 +191,13 @@ function mountCreate(createSchoolAdmin: (input: object) => Promise<object>, dial
   const type = (index: number, value: string) => { inputs()[index].props.onChange({ target: { value } }); render(); };
   const choose = (value: string) => { findAll(render(), (n) => n.type === "select").at(-1)!.props.onChange({ target: { value } }); render(); };
   const chooseSchool = (value: string) => { findAll(render(), (n) => n.type === "select")[0].props.onChange({ target: { value } }); render(); };
+  const positionField = () => findAll(render(), (n) => n.type === "select")[1];
+  const choosePosition = (value: string) => { positionField().props.onChange({ target: { value } }); render(); };
+  const noteField = () => findAll(render(), (n) => n.type === "textarea")[0];
+  const typeNote = (value: string) => { noteField().props.onChange({ target: { value } }); render(); };
   const submit = async () => { findAll(render(), (n) => n.type === "form")[0].props.onSubmit({ preventDefault() {} }); await settle(); };
-  const fill = () => { type(0, "Maria Santos"); type(1, "principal@school.example"); chooseSchool("s1"); type(2, "School Principal"); type(3, "Request letter dated 2026-11-18"); choose("official_school_phone"); };
-  return { render, settle, type, choose, chooseSchool, submit, inputs, fill, dialogs, navigations, text: () => textOf(render()) };
+  const fill = () => { type(0, "Maria"); type(1, "Santos"); type(2, "principal@school.example"); chooseSchool("s1"); choosePosition("School Principal"); type(3, "Request letter dated 2026-11-18"); choose("official_school_phone"); };
+  return { render, settle, type, choose, chooseSchool, positionField, choosePosition, noteField, typeNote, submit, inputs, fill, dialogs, navigations, text: () => textOf(render()) };
 }
 
 test("Create School Admin requires an authorization record, sends no role or password, and shows success or the server error", async () => {
@@ -206,16 +210,19 @@ test("Create School Admin requires an authorization record, sends no role or pas
   });
   m.render();
   await m.settle();
+  assert.match(m.text(), /School Admin capabilities.*assigned school/);
   assert.equal(findAll(m.render(), (n) => n.type === "input" && n.props.type === "password").length, 0, "no password field");
   const schoolOptions = findAll(findAll(m.render(), (n) => n.type === "select")[0], (n) => n.type === "option").map((n) => n.props.value);
   assert.deepEqual(schoolOptions, ["", "s1"], "F9: only active schools are offered");
+  assert.ok(findAll(m.positionField(), (n) => n.type === "option" && n.props.value === "School Principal").length);
   await m.submit();
   assert.match(m.text(), /Choose the school this School Admin will manage/);
-  assert.match(m.text(), /Enter the School Admin's full name/);
+  assert.match(m.text(), /Enter the first name/);
+  assert.match(m.text(), /Enter the last name/);
   assert.match(m.text(), /Enter a valid email address/);
   assert.match(m.text(), /Enter the authorization reference/);
   assert.match(m.text(), /Choose how you confirmed the request/);
-  assert.match(m.text(), /Enter the position of the person who authorized it/);
+  assert.match(m.text(), /Choose the position of the person who authorized the request/);
   assert.equal(calls.length, 0);
   assert.equal(m.dialogs.length, 0, "no modal for validation errors");
   assert.match(m.text(), /Record the basis for approving this School Admin invitation\. This is an internal record of the System Admin’s decision\. The invitee will receive School Admin access only after accepting the invitation\./);
@@ -223,17 +230,24 @@ test("Create School Admin requires an authorization record, sends no role or pas
   assert.doesNotMatch(m.text(), /Supabase|SMTP|GoTrue/, "no provider names");
   assert.doesNotMatch(m.text(), /verified/i);
 
-  m.type(0, "  Maria Santos ");
-  m.type(1, " Principal@School.Example ");
-  m.type(2, " School Principal ");
+  m.type(0, "  Maria ");
+  m.type(1, " Santos ");
+  m.type(2, " Principal@School.Example ");
+  m.choosePosition("School Principal");
   m.type(3, " Request letter dated 2026-11-18 ");
   m.choose("official_school_phone");
   m.chooseSchool("s1");
+  m.type(1, "S".repeat(95));
+  await m.submit();
+  assert.match(m.text(), /First and last names together must be 100 characters or fewer/);
+  assert.equal(calls.length, 0);
+  m.type(1, " Santos ");
   await m.submit();
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [{ email: "principal@school.example", fullName: "Maria Santos", schoolId: "s1",
     authorization: { reference: "Request letter dated 2026-11-18", confirmationMethod: "official_school_phone", authorizingPosition: "School Principal" } }],
     "no role, no password in the request");
   assert.equal(m.inputs()[0].props.value, "", "form clears after success");
+  assert.equal(m.inputs()[1].props.value, "", "last name clears after success");
   assert.doesNotMatch(m.text(), /Authorization recorded and invitation sent|View in School Accounts/, "no inline success banner");
   assert.equal(m.dialogs.length, 1, "a modal appears immediately after a successful send");
   assert.deepEqual(JSON.parse(JSON.stringify(m.dialogs[0])), { kind: "confirmation",
@@ -246,6 +260,36 @@ test("Create School Admin requires an authorization record, sends no role or pas
   await m.submit();
   assert.match(m.text(), /already exists/);
   assert.equal(m.dialogs.length, 1, "no success modal when the send fails");
+});
+
+test("Create School Admin validates a custom position and counts note characters up to the limit", async () => {
+  const calls: object[] = [];
+  const m = mountCreate(async (input) => { calls.push(input); return { success: true }; });
+  await m.settle();
+  m.fill();
+  m.choosePosition("other");
+  assert.match(m.text(), /0 \/ 500 characters/);
+  assert.equal(m.noteField().props.maxLength, 500);
+  assert.equal(m.noteField().props["aria-describedby"], "schoolAdmin-note-count");
+  await m.submit();
+  assert.match(m.text(), /Enter the position \(2 to 100 characters\)/);
+  assert.equal(calls.length, 0);
+
+  m.type(3, "  Acting School Head  ");
+  m.typeNote("n".repeat(501));
+  await m.submit();
+  assert.match(m.text(), /The note can be at most 500 characters/);
+  assert.equal(calls.length, 0);
+
+  const note = "n".repeat(500);
+  m.typeNote(note);
+  assert.match(m.text(), /500 \/ 500 characters/);
+  await m.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(calls))[0].authorization, {
+    reference: "Request letter dated 2026-11-18", confirmationMethod: "official_school_phone",
+    authorizingPosition: "Acting School Head", note,
+  });
+  assert.match(m.text(), /0 \/ 500 characters/);
 });
 
 test("Create School Admin success modal: View School Accounts goes to the School Accounts section; Close stays", async () => {
