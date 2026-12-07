@@ -40,7 +40,7 @@ export default function StudentDashboard() {
   const toDo: Load<ActivityProgress[]> = personal.status !== "ready" ? personal : rooms.status !== "ready" ? rooms
     : { status: "ready", data: (personal.data.activities ?? []).filter((activity) => activity.status !== "Completed"
         && rooms.data.some((room) => room.id === activity.roomId && !isRoomArchived(room))) };
-  const noRooms = activeRooms.status === "ready" && activeRooms.data === 0;
+  const noRooms = rooms.status === "ready" && rooms.data.length === 0;
 
   return (
     <div className="rd-page">
