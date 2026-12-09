@@ -410,7 +410,7 @@ export default function StudentClassroomPage() {
                         // reading instead (no new answers); a story never started opens here, read-only.
                         if (saved.oralReadingAttemptId && saved.status !== "Completed") {
                           navigate(`/dashboard/read-aloud/results/${encodeURIComponent(saved.oralReadingAttemptId)}`,
-                            { state: activityLanguageState(activity.language) });
+                            { state: { ...activityLanguageState(activity.language), fromClassroom: true } });
                         } else if (saved.oralReadingAttemptId || saved.comprehensionAttemptId) {
                           navigate(assignedReadingTarget(saved), { state: { ...activityLanguageState(activity.language), readingActivity: saved } });
                         } else {

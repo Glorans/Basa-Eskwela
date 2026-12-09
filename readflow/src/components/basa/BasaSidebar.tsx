@@ -1,6 +1,7 @@
 import { Archive, School, Home, BookOpen, Trophy, Award, Menu, X, ClipboardList } from "lucide-react";
 import type useResponsiveSidebar from "../../hooks/useResponsiveSidebar";
-import { Link, NavLink } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { studentReadingFromClassroom } from "../../modules/module5/services/comprehensionNavigation";
 import mascot from "../../assets/mascot.png";
 import SidebarLogout from "./SidebarLogout";
 import "./BasaSidebar.css";
@@ -12,7 +13,7 @@ interface BasaSidebarProps {
 }
 
 const NAV_ITEMS = [
-  { label: "Dashboard", to: "/dashboard", icon: Home },
+  { label: "Dashboard", to: "/dashboard", icon: Home, end: true },
   { label: "Learning Rooms", to: "/dashboard/join-classroom", icon: School },
   { label: "Reading Materials", to: "/dashboard/materials", icon: BookOpen },
   { label: "Leaderboard", to: "/dashboard/leaderboard", icon: Trophy },
@@ -25,7 +26,30 @@ const NAV_ITEMS = [
   { label: "Archived Rooms", to: "/dashboard/archived-learning-rooms", icon: Archive },
 ];
 
+// Activity and detail routes can live outside the URL used by their sidebar section.
+const sectionAliases: Record<string, string> = {
+  "/dashboard/learning-rooms": "/dashboard/join-classroom",
+  "/dashboard/reading-materials": "/dashboard/join-classroom",
+  "/dashboard/read-aloud/results": "/dashboard/reading-history",
+  "/dashboard/comprehension": "/dashboard/materials",
+};
+
+function getActiveItem(pathname: string, items: readonly { to: string; end?: boolean }[]) {
+  const path = pathname.toLowerCase().replace(/\/+$/, "");
+  for (let section = path; section; section = section.slice(0, section.lastIndexOf("/"))) {
+    const item = items.find(item => item.to === section && (section === path || !item.end));
+    if (item) return item.to;
+    const alias = sectionAliases[section];
+    if (alias && items.some(item => item.to === alias)) return alias;
+  }
+}
+
 export default function BasaSidebar({ open, onClose, controller }: BasaSidebarProps) {
+  const location = useLocation();
+  const activityPath = /^\/dashboard\/(materials|reading-materials|comprehension|read-aloud\/results)(?:\/|$)/i.test(location.pathname);
+  const active = activityPath && studentReadingFromClassroom(location) ? "/dashboard/join-classroom"
+    : activityPath && location.state?.fromClassroom === false ? "/dashboard/materials"
+    : getActiveItem(location.pathname, NAV_ITEMS);
   return (
     <>
       {open && <button type="button" tabIndex={-1} className="basa-sidebar-overlay rf-backdrop" onClick={onClose} aria-label="Close navigation" />}
@@ -52,20 +76,18 @@ export default function BasaSidebar({ open, onClose, controller }: BasaSidebarPr
 
           <nav className="basa-sidebar-nav rf-sidebar-scroll" aria-label="Student navigation">
             {NAV_ITEMS.map(({ label, to, icon: Icon }) => (
-              <NavLink
+              <Link
                 key={label}
                 to={to}
-                end
+                aria-current={active === to ? "page" : undefined}
                 aria-label={label}
                 title={label}
                 onClick={onClose}
-                className={({ isActive }) =>
-                  `basa-sidebar-item${isActive ? " basa-sidebar-item--active" : ""}`
-                }
+                className={`basa-sidebar-item${active === to ? " basa-sidebar-item--active" : ""}`}
               >
                 <Icon size={18} />
                 <span className="rf-nav-label">{label}</span>
-              </NavLink>
+              </Link>
             ))}
           </nav>
         </div>

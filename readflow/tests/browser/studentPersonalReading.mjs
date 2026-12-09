@@ -156,7 +156,7 @@ const apiUrl = `http://127.0.0.1:${api.address().port}`;
 const root = path.resolve('readflow'), output = path.resolve('.tmp/student-personal-browser'); fs.mkdirSync(output, { recursive: true });
 const harness = path.join(root, 'tests/browser/studentPersonalReadingHarness.tsx').replaceAll('\\', '/');
 const vite = await createServer({ root, configFile: false, envFile: false, optimizeDeps: { entries: ['tests/browser/studentPersonalReadingHarness.tsx'] }, plugins: [{ name: 'student-personal-fixture', enforce: 'pre', resolveId(name) {
-  if (name.endsWith('/lib/supabaseClient')) return path.join(root, 'tests/browser/personalMaterialsAuth.ts').replaceAll('\\', '/');
+  if (/\/lib\/supabaseClient(?:\.ts)?$/.test(name)) return path.join(root, 'tests/browser/personalMaterialsAuth.ts').replaceAll('\\', '/');
   if (name.endsWith('/context/M3ContentContext') || name.endsWith('/hooks/useAuthenticatedProfile')) return harness;
 }, configureServer(server) { server.middlewares.use(async (req, res, next) => { if (req.url?.startsWith('/dashboard/')) { res.setHeader('Content-Type', 'text/html'); res.end(await server.transformIndexHtml(req.url, '<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div><script type="module" src="/tests/browser/studentPersonalReadingHarness.tsx"></script></body></html>')); } else next(); }); } }, react()],
   define: { 'import.meta.env.VITE_API_URL': JSON.stringify('http://127.0.0.1:5194') }, server: { host: '127.0.0.1', port: 5194, strictPort: true, proxy: { '/api': apiUrl } } });
@@ -207,6 +207,40 @@ const PERSONAL_NOTE = 'Personal practice: this reading is saved to your Reading 
 try {
   await send('Page.enable'); await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 1000, deviceScaleFactor: 1, mobile: false });
+
+  // The same assigned module can be opened from either section. Start from the
+  // room, then resume the very same assessment from the catalog.
+  const sidebarStudent = randomUUID();
+  tables.profiles.push({ id: sidebarStudent, role: 'student', full_name: 'Sidebar fixture' });
+  tables.enrollments.push({ id: randomUUID(), student_id: sidebarStudent, room_id: ROOM });
+  who = sidebarStudent;
+  await save(ENGLISH, P_ENGLISH, ENGLISH_TEXT);
+  const activeSection = label => until(`Array.from(document.querySelectorAll('.basa-sidebar-nav [aria-current="page"]'), a => a.title).join() === ${JSON.stringify(label)}`);
+  for (const fromRoom of [true, false]) {
+    const label = fromRoom ? 'Learning Rooms' : 'Reading Materials';
+    await navigate(`/dashboard/materials/${ENGLISH}${fromRoom ? `?roomId=${ROOM}&assignmentId=${ASSIGNMENT}` : ''}`);
+    await until("!!document.querySelector('.basa-reading-module-actions a')");
+    await activeSection(label);
+    await evaluate("document.querySelector('.basa-reading-module-actions a').click()");
+    await until("!!document.querySelector('.read-aloud-saved-card')");
+    await activeSection(label);
+    await evaluate("document.querySelector('.read-aloud-saved-card').click()");
+    await until("document.body.innerText.includes('Continue to Questions')");
+    await activeSection(label);
+    await click('Continue to Questions');
+    if (fromRoom) {
+      await until("[...document.querySelectorAll('button')].some(b => b.textContent === 'Start Comprehension' && !b.disabled)");
+      await activeSection(label);
+      await click('Start Comprehension');
+    }
+    await until("!!document.querySelector('input[type=radio]')");
+    await activeSection(label);
+    await send('Page.reload');
+    await until("!!document.querySelector('input[type=radio]')");
+    await activeSection(label);
+  }
+  assert.equal(tables.m6_comprehension_attempts.filter(a => a.user_id === sidebarStudent).length, 1);
+  console.log('PASS student sidebar: room start, catalog resume, reading results and both refreshes');
 
   // A. Student without a classroom: Early Start -> Read Aloud -> result -> comprehension -> results.
   who = LONER;

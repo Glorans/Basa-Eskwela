@@ -1,7 +1,7 @@
 import { numberSavedAttempts } from "../../modules/module5/services/savedAttemptOrder";
 import { activityLanguageFromState, activityLanguageState, getActivityText } from "./activityLanguage";
 import { assignedReadingTarget } from "../../modules/module5/services/assignedReadingNavigation";
-import { PRACTICE_PATHS, isPracticeRole } from "../../modules/module5/services/comprehensionNavigation";
+import { studentReadingFromClassroom, PRACTICE_PATHS, isPracticeRole } from "../../modules/module5/services/comprehensionNavigation";
 import { updateReadingActivityStatus } from "../../modules/module4/services/classroomService";
 import { Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -93,7 +93,10 @@ export default function ReadAloudPage({ role }: ReadAloudPageProps) {
   const setModule = (value: OralReadingModule | undefined) => setLoadedSource(value ? { key: sourceKey, value } : undefined);
   const ui = getActivityText(module ? module.language : activityLanguageFromState(location.state));
   const { language, t } = ui;
-  const activityState = activityLanguageState(language);
+  const activityState = {
+    ...activityLanguageState(language),
+    ...(role === "student" ? { fromClassroom: studentReadingFromClassroom(location) } : {}),
+  };
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string>();
   const [loadRevision, setLoadRevision] = useState(0);
@@ -270,7 +273,7 @@ export default function ReadAloudPage({ role }: ReadAloudPageProps) {
 
   // Every saved reading shows its feedback first; that page offers the questions.
   const openResult = (attemptId: string) =>
-    navigate(resultPathFor(attemptId), { replace: true, state: activityLanguageState(module?.language) });
+    navigate(resultPathFor(attemptId), { replace: true, state: activityState });
 
   // The result is already saved here, so a failed upload never discards it: the learner can
   // retry the upload while the recording is still in memory, or continue without it.

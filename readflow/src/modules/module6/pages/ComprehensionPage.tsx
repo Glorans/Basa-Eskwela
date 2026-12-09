@@ -21,7 +21,7 @@ import {
 import "./ComprehensionPage.css";
 import StoryDrawer from "../components/StoryDrawer";
 import ReadingMascot from "../../../components/reading-feedback/ReadingMascot";
-import { PRACTICE_PATHS, comprehensionResultTarget, isPracticeRole, learningAreaTarget, readingResultTarget } from "../../module5/services/comprehensionNavigation";
+import { studentReadingFromClassroom, PRACTICE_PATHS, comprehensionResultTarget, isPracticeRole, learningAreaTarget, readingResultTarget } from "../../module5/services/comprehensionNavigation";
 
 type Props = {
   /** "admin": Admin self-practice on the Admin's own published modules (enforced by the server). */
@@ -52,10 +52,11 @@ const practiceTips = {
 
 /** F3 Receive Contextualized Feedback: correct or incorrect, then why, from the saved passage. */
 function SubmittedAnswerFeedback({
-  question, ui,
+  question, ui, hintRevealed,
 }: {
   question: ComprehensionQuestion;
   ui: ReturnType<typeof getActivityText>;
+  hintRevealed: boolean;
 }) {
   const { t } = ui;
   if (!question.resolved || question.firstOptionIndex === null) return null;
@@ -65,7 +66,7 @@ function SubmittedAnswerFeedback({
       aria-labelledby={`m6-verdict-${question.id}`} role="status">
       <h3 id={`m6-verdict-${question.id}`}>{correct ? t("Correct!") : t("Incorrect")}</h3>
       <p>{t("Your answer:")} <strong>{question.options[question.firstOptionIndex]}</strong></p>
-      <AnswerFeedback ui={ui} question={question} />
+      {(correct || hintRevealed) && <AnswerFeedback ui={ui} question={question} />}
     </section>
   );
 }
@@ -129,13 +130,17 @@ export default function ComprehensionPage({ role, results = false }: Props) {
   const attempt = loadedAttempt?.id === attemptId ? loadedAttempt : null;
   const ui = getActivityText(attempt ? attempt.language : activityLanguageFromState(location.state));
   const { language, t } = ui;
-  const activityState = activityLanguageState(language);
+  const activityState = {
+    ...activityLanguageState(language),
+    ...(role === "student" ? { fromClassroom: studentReadingFromClassroom(location, attempt) } : {}),
+  };
   const [index, setIndex] = useState(0);
   const drafts = useRef<Record<number, number>>({});
   const [selected, setSelected] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [hintRequest, setHintRequest] = useState({ key: "", count: 0 });
 
   const lock = useRef(false);
   const completing = useRef("");
@@ -179,6 +184,7 @@ export default function ComprehensionPage({ role, results = false }: Props) {
     setIndex(0);
     setError("");
     setMessage("");
+    setHintRequest({ key: "", count: 0 });
     setSelected(null);
     drafts.current = {};
     setBusy(Boolean(attemptId));
@@ -190,14 +196,21 @@ export default function ComprehensionPage({ role, results = false }: Props) {
         .then((saved) => {
           if (!active) return;
 
+          // Old bookmarks contain only an attempt ID. Restore the sidebar context from the
+          // saved assessment without changing its URL or fetching the questions again.
+          const savedState = { ...activityLanguageState(saved.language),
+            ...(role === "student" ? { fromClassroom: studentReadingFromClassroom(location, saved) } : {}) };
           // An unfinished extra attempt saved for this learning activity before the one-assessment
           // rule cannot be answered or finished: open the activity's assessment instead. A completed
           // one stays viewable as it was saved (read-only), so no saved result is ever hidden.
           if (saved.activityAttemptId && saved.activityAttemptId !== saved.id && saved.status !== "completed") {
-            navigate(`${resultBase}/${saved.activityAttemptId}`, { replace: true, state: activityLanguageState(saved.language) });
+            navigate(`${resultBase}/${saved.activityAttemptId}`, { replace: true, state: savedState });
             return;
           }
 
+          if (role === "student" && location.pathname && typeof location.state?.fromClassroom !== "boolean") {
+            navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true, state: savedState });
+          }
           setAttempt(saved);
 
           const next = saved.questions.findIndex(
@@ -263,7 +276,7 @@ export default function ComprehensionPage({ role, results = false }: Props) {
 
       if (!mounted.current || currentSource.current !== startedSource) return;
       navigate(`${resultBase}/${saved.id}`, {
-        replace: true, state: activityLanguageState(saved.language),
+        replace: true, state: { ...activityState, ...activityLanguageState(saved.language) },
       });
     } catch (err: unknown) {
       if (!mounted.current || currentSource.current !== startedSource) return;
@@ -329,17 +342,18 @@ export default function ComprehensionPage({ role, results = false }: Props) {
     }
   }
 
+  const incorrectFinalAnswer = attempt?.questions[attempt.questions.length - 1]?.firstAnswerCorrect === false;
   useEffect(() => {
     if (!attempt?.materialId || attempt.materialDeleted) return;
     if (attempt.status === "completed") {
-      if (!results && role === "student") navigate(`${resultBase}/${attempt.id}/results`, { replace: true, state: activityLanguageState(attempt.language) });
+      if (!results && role === "student") navigate(`${resultBase}/${attempt.id}/results`, { replace: true, state: activityState });
       return;
     }
-    if (attempt.summary.allResolved && !busy && !lock.current && !pending.current && completing.current !== attempt.id) {
+    if (attempt.summary.allResolved && !incorrectFinalAnswer && !busy && !lock.current && !pending.current && completing.current !== attempt.id) {
       completing.current = attempt.id;
       void perform({ action: "complete" });
     }
-  }, [attempt, busy, results, resultBase, navigate]);
+  }, [attempt, busy, results, resultBase, navigate, incorrectFinalAnswer]);
 
   function answer() {
     const currentQuestion = attempt?.questions[index];
@@ -373,10 +387,18 @@ export default function ComprehensionPage({ role, results = false }: Props) {
   // An unfinished assessment of an archived classroom: no question is offered (the server refuses answers too).
   const archivedOpen = (attempt?.roomArchived === true || attempt?.materialDeleted === true) && attempt.status !== "completed";
   const question = archivedOpen ? undefined : attempt?.questions[index];
-  // F2 Receive Scaffolding Prompt: after an incorrect final answer the mascot shows this question's
-  // own clue (also after a refresh). Without a valid clue it keeps the general encouragement.
-  const clue = question?.resolved && question.firstAnswerCorrect === false && question.scaffoldingPrompt?.trim()
-    ? question.scaffoldingPrompt.trim() : null;
+  const hintKey = `${attempt?.id}:${question?.id}:${question?.resolved}`;
+  const incorrect = question?.resolved && question.firstAnswerCorrect === false;
+  const hintRevealed = hintRequest.key === hintKey;
+  let clue = "";
+  if (question && hintRevealed) {
+    if (!question.resolved) {
+      const prompt = question.scaffoldingPrompt?.trim() || t(practiceTips[question.type]);
+      clue = `${t("Think about it")}: ${prompt}`;
+    } else if (incorrect && question.correctOptionIndex != null) {
+      clue = t("Correct answer: ") + question.options[question.correctOptionIndex];
+    }
+  }
   const hasPending = pending.current !== null;
   // Completed results: the linked saved M5 reading (never a new one) and where the reading came from.
   const linkedReading = attempt ? readingResultTarget(role, attempt.oralReadingAttemptId) : null;
@@ -512,12 +534,11 @@ export default function ComprehensionPage({ role, results = false }: Props) {
           <div className="m6-mascot-area">
             <ReadingMascot placement="inline" key={sourceKey} language={language} live={Boolean(message || clue)}
               eventId={attempt.status === "completed" ? `${attempt.id}:completed`
-                : `${attempt.id}:${question?.id}:${question?.resolved}:${clue ? "clue" : message ? "answer" : "question"}`}
-              mood={attempt.status === "completed" ? "celebrate" : clue ? "tryAgain" : message
+                : `${attempt.id}:${question?.id}:${question?.resolved}:${clue ? `clue-${hintRequest.count}` : message ? "answer" : "question"}`}
+              mood={attempt.status === "completed" ? "celebrate" : clue ? (question?.resolved ? "tryAgain" : "hint") : message
                 ? message === "Great job! Keep going when you are ready." ? "correct" : "tryAgain" : "hint"}
               message={attempt.status === "completed" ? t("Great work finishing the questions! Here are your results.")
-                : busy ? "" : clue ? `${t("Think about it")}: ${clue}`
-                : message ? ui.message(message, "Unable to save. Please retry.") : ""} />
+                : busy ? "" : clue || (message ? ui.message(message, "Unable to save. Please retry.") : "")} />
           </div>
       {attempt.status === "completed" ? (
         <section className="m6-card">
@@ -655,7 +676,7 @@ export default function ComprehensionPage({ role, results = false }: Props) {
             ))}
           </fieldset>
 
-          {question.hint && (
+          {question.hint && (!incorrect || hintRevealed) && (
             <aside>
               <strong>{t("Hint: ")}</strong>
               {question.hint}
@@ -668,9 +689,15 @@ export default function ComprehensionPage({ role, results = false }: Props) {
             <p className="m6-final-note">{t("You can answer each question once. Your submitted answer is final.")}</p>
           )}
 
-          <SubmittedAnswerFeedback ui={ui} question={question} key={`feedback-${question.id}`} />
+          <SubmittedAnswerFeedback ui={ui} question={question} hintRevealed={hintRevealed} key={`feedback-${question.id}`} />
 
           <div className="m6-actions">
+            {(!question.resolved || incorrect) && (
+              <button className="m6-button m6-button--hint" type="button" disabled={busy || hasPending}
+                onClick={() => setHintRequest(previous => ({ key: hintKey, count: previous.count + 1 }))}>
+                {incorrect ? t("Hint") : t("Show hint")}
+              </button>
+            )}
             {!question.resolved && (
               <button
                 className="m6-button"
@@ -693,7 +720,7 @@ export default function ComprehensionPage({ role, results = false }: Props) {
                 }}>{t("Next Question")}</button>
             )}
 
-            {attempt.summary.allResolved && !attempt.materialId && (
+            {attempt.summary.allResolved && (!attempt.materialId || incorrectFinalAnswer) && (
               <button
                 className="m6-button"
                 type="button"

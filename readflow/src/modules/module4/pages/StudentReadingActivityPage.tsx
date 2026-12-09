@@ -20,7 +20,7 @@ export default function StudentReadingActivityPage() {
       if (active && source) setMaterial(source);
       const activity = progress.find(item => item.materialId === materialId);
       if (!activity) throw new Error("This reading activity is not assigned to you.");
-      if (active) navigate(assignedReadingTarget(activity), { replace: true, state: activityLanguageState(source?.language) });
+      if (active) navigate(assignedReadingTarget(activity), { replace: true, state: { ...activityLanguageState(source?.language), fromClassroom: true } });
     }).catch(err => { if (active) setError(err instanceof Error ? err.message : "Unable to open activity."); });
     return () => { active = false; };
   }, [roomId, materialId, navigate]);
