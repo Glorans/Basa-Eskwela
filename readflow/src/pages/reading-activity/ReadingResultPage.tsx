@@ -1,5 +1,5 @@
 import { activityLanguageFromState, activityLanguageState, getActivityText } from "./activityLanguage";
-import { PRACTICE_PATHS, comprehensionActivityTarget, comprehensionResultTarget, comprehensionTargetForReading, isPracticeRole, learningAreaTarget } from "../../modules/module5/services/comprehensionNavigation";
+import { studentReadingFromClassroom, PRACTICE_PATHS, comprehensionActivityTarget, comprehensionResultTarget, comprehensionTargetForReading, isPracticeRole, learningAreaTarget } from "../../modules/module5/services/comprehensionNavigation";
 import { getComprehensionForReading, type LinkedComprehension } from "../../modules/module6/services/comprehensionService";
 import { BookOpen, Gauge, Headphones, ListChecks, MessageCircle, Mic, Sparkles, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -61,11 +61,11 @@ export default function ReadingResultPage({ role }: ReadingResultPageProps) {
     if (next === "feedback") setFeedbackOpened(true);
     if (next === "words") setWordsOpened(true);
     setPanel(next);
-    setSearchParams({ view: next }, { replace: true });
+    setSearchParams({ view: next }, { replace: true, state: location.state });
   };
   const closePanel = () => {
     setPanel(null);
-    setSearchParams({}, { replace: true });
+    setSearchParams({}, { replace: true, state: location.state });
   };
 
   const cachedAttempt = peekOralReadingAttempt(attemptId, profile?.id);
@@ -94,7 +94,10 @@ export default function ReadingResultPage({ role }: ReadingResultPageProps) {
   }, [attempt, cachedNumber, numberRevision]);
   const ui = getActivityText(attempt ? attempt.language : activityLanguageFromState(location.state));
   const { language, t } = ui;
-  const activityState = activityLanguageState(language);
+  const activityState = {
+    ...activityLanguageState(language),
+    ...(role === "student" ? { fromClassroom: studentReadingFromClassroom(location, attempt) } : {}),
+  };
   const [error, setError] = useState<string>();
   // F5: the orange heard word the learner selected, to show the story word in its place.
   const [selectedWord, setSelectedWord] = useState<number>();

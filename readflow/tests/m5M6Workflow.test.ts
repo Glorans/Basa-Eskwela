@@ -1043,11 +1043,13 @@ test("the M5 result shows the existing encouragement as text, without a mascot, 
   assert.equal(stopped, 1);
 });
 
-test("an incorrect answer is final: Incorrect feedback, a separate guiding prompt, no second attempt", async () => {
+for (const language of ["en", "fil"] as const) {
+test(`an incorrect answer is final and Hint reveals option zero in ${language}`, async () => {
+  const { t } = activityLanguage.getActivityText(language);
   const base = { id: "q", type: "literal", resolved: false, options: ["A", "B", "C", "D"], answerHistory: [] as any[],
     firstOptionIndex: null as number | null, hintUsed: false, hint: null as string | null, questionText: "Who?" };
   const next = { ...base, id: "q2", questionText: "Where?" };
-  let attempt: any = { id: "m6", materialId: null, status: "in_progress", language: "en", questions: [base, next],
+  let attempt: any = { id: "m6", materialId: "material", status: "in_progress", language, questions: [base, next],
     summary: { allResolved: false, byType: { literal: { total: 2 }, inferential: { total: 0 }, critical: { total: 0 } } } };
   const sent: any[] = [];
   const answered = { ...base, resolved: true, correctOptionIndex: 0, answerExplanation: "Ana is named first.",
@@ -1057,42 +1059,57 @@ test("an incorrect answer is final: Incorrect feedback, a separate guiding promp
     getComprehension: async () => attempt,
     sendComprehensionAction: async (_id: string, action: any) => {
       sent.push(action);
-      attempt = { ...attempt, questions: [answered, next] };
+      const last = action.questionId === next.id;
+      attempt = { ...attempt, questions: [answered, last ? { ...answered, id: next.id, correctOptionIndex: 2 } : next],
+        summary: { ...attempt.summary, allResolved: last } };
       return { attempt, outcome: { correct: false, resolved: true, final: true } };
     },
   } });
   const mascot = () => find(f.render(), node => node.type === "reading-mascot");
   f.render(); await tick();
   assert.equal(mascot().props.message, "");
+  button(f.render(), t("Show hint")).props.onClick();
+  assert.ok(mascot().props.message.startsWith(t("Think about it")));
+  assert.equal(sent.length, 0);
   find(f.render(), node => node.type === "input" && node.props.value === 1).props.onChange();
-  button(f.render(), "Submit answer").props.onClick(); await tick();
+  button(f.render(), t("Submit answer")).props.onClick(); await tick();
   assert.deepEqual(sent.map(action => [action.action, action.optionIndex]), [["answer", 1]]);
 
   const tree = f.render();
   const text = JSON.stringify(tree);
-  // F2: the mascot's bubble shows this question's own clue; the verdict stays in the feedback block.
+  const prefix = language === "fil" ? "Tamang sagot: " : "Correct answer: ";
+  const hint = language === "fil" ? "Pahiwatig" : "Hint";
+  function feedback() {
+    const component = find(f.render(), node => node.type?.name === "SubmittedAnswerFeedback");
+    return component.type(component.props);
+  }
+  assert.ok(!mascot().props.message.includes(prefix));
+  assert.equal(find(feedback(), node => node.type === "h3").props.children, t("Incorrect"));
+  assert.equal(find(feedback(), node => node.type === "strong").props.children, "B");
+  assert.equal(find(feedback(), node => node.type?.name === "AnswerFeedback"), undefined);
+  button(tree, hint).props.onClick();
+  const firstHintEvent = mascot().props.eventId;
+  button(f.render(), hint).props.onClick();
+  assert.notEqual(mascot().props.eventId, firstHintEvent, "can show a dismissed clue again");
   assert.equal(mascot().props.placement, "inline");
   assert.equal(mascot().props.mood, "tryAgain");
-  assert.equal(mascot().props.message, "Think about it: Look at who the story names first.");
-  // Closing the bubble removes the mascot entirely: no "Show the clue again" button is offered.
+  assert.equal(mascot().props.message, prefix + "A");
+  // The question controls own the hint button.
   assert.equal("reopenLabel" in mascot().props, false, "no clue-reopen button");
   assert.equal(mascot().props.live, true);
-  assert.doesNotMatch(mascot().props.message, /incorrect|Ana is named first|Correct answer|try again/i);
   assert.equal(find(tree, node => node.props?.className === "m6-mascot-area").props.children.type, "reading-mascot");
   assert.doesNotMatch(text, /Submit answer|Check second answer|Help me|try once more|Try again/);
   // The answer is locked: the options are disabled and show the saved answer.
   assert.equal(find(tree, node => node.type === "fieldset").props.disabled, true);
   assert.equal(find(tree, node => node.type === "input" && node.props.value === 1).props.checked, true);
   // F3 contextualized feedback and F2 scaffolding prompt are separate, identifiable blocks.
-  const feedback = find(tree, node => node.type?.name === "SubmittedAnswerFeedback");
-  const feedbackTree = feedback.type(feedback.props);
-  assert.match(JSON.stringify(feedbackTree), /"Incorrect"/);
-  assert.match(JSON.stringify(feedbackTree), /Your answer:/);
+  const feedbackTree = feedback();
+  assert.ok(JSON.stringify(feedbackTree).includes(t("Your answer:")));
   const answerFeedback = find(feedbackTree, node => node.type?.name === "AnswerFeedback");
   const explanation = answerFeedback.type(answerFeedback.props);
   // Text only: no voice controls anywhere in M6.
   const explanationText = JSON.stringify(explanation);
-  for (const shown of ["Correct answer: ", "Ana is named first.", "Evidence from the passage: ", "Ana went to the market."]) {
+  for (const shown of [prefix, "Ana is named first.", t("Evidence from the passage: "), "Ana went to the market."]) {
     assert.ok(explanationText.includes(shown), shown);
   }
   assert.equal(find(explanation, node => node.type === "feedback-speech"), undefined);
@@ -1103,11 +1120,20 @@ test("an incorrect answer is final: Incorrect feedback, a separate guiding promp
   assert.equal(find(tree, node => node.type === "feedback-speech"), undefined);
   assert.equal(find(tree, node => node.type === "feedback-speech"), undefined, "no M6 listen buttons");
   // One way forward: Next Question.
-  button(f.render(), "Next Question").props.onClick();
+  button(f.render(), t("Next Question")).props.onClick();
   assert.match(JSON.stringify(f.render()), /Where\?/);
+  assert.equal(mascot().props.message, "");
+  find(f.render(), node => node.type === "input" && node.props.value === 1).props.onChange();
+  button(f.render(), t("Submit answer")).props.onClick(); await tick();
+  assert.equal(find(feedback(), node => node.type?.name === "AnswerFeedback"), undefined);
+  button(f.render(), hint).props.onClick();
+  assert.equal(mascot().props.message, prefix + "C");
+  assert.ok(button(f.render(), t("Finish Assessment")));
+  assert.deepEqual(sent.map(action => action.action), ["answer", "answer"]);
   // The mascot never receives scores or answer keys.
   assert.doesNotMatch(JSON.stringify(Object.keys(mascot().props)), /score|correctOptionIndex|summary/i);
 });
+}
 
 test("submitting an answer keeps the question on screen: no visible Please wait, one request, feedback only after the server confirms", async () => {
   for (const role of ["student", "general_user", "admin"]) {

@@ -7,7 +7,14 @@ import ReadAloudPage from '../../src/pages/reading-activity/ReadAloudPage';
 import ReadingResultPage from '../../src/pages/reading-activity/ReadingResultPage';
 import ReadingHistoryPage from '../../src/modules/module5/pages/ReadingHistoryPage';
 import ComprehensionPage from '../../src/modules/module6/pages/ComprehensionPage';
+import BasaSidebar from '../../src/components/basa/BasaSidebar';
+import useResponsiveSidebar from '../../src/hooks/useResponsiveSidebar';
 import '../../src/index.css';
+
+function StudentNavigation() {
+  const sidebar = useResponsiveSidebar();
+  return <BasaSidebar controller={sidebar} open={sidebar.drawerOpen} onClose={sidebar.close} />;
+}
 
 const modules: Record<string, { title: string; passageId: string; text: string }> = {
   '00000000-0000-4000-8000-0000000000e1': { title: 'Early Start', passageId: '00000000-0000-4000-8000-0000000000f1', text: 'Ben runs fast to the park. He sees a red kite in the sky.' },
@@ -29,7 +36,7 @@ const getStudentModule = async (id: string) => {
 const content = { getStudentModule };
 export const useM3Content = () => content;
 
-createRoot(document.getElementById('root')!).render(<BrowserRouter><main style={{ maxWidth: 1100, margin: '24px auto', padding: 16 }}><Routes>
+createRoot(document.getElementById('root')!).render(<BrowserRouter><StudentNavigation /><main style={{ maxWidth: 1100, margin: '24px auto', padding: 16 }}><Routes>
   <Route path="/dashboard/materials/:moduleId" element={<StudentModuleViewPage role="student" />} />
   <Route path="/dashboard/materials/:moduleId/read-aloud" element={<ReadAloudPage role="student" />} />
   <Route path="/dashboard/read-aloud/results/:attemptId" element={<ReadingResultPage role="student" />} />

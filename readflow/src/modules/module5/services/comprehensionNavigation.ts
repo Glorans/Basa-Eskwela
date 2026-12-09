@@ -33,6 +33,17 @@ export function comprehensionTargetForReading(role: LearnerM5Role, attempt: Pick
   })}`;
 }
 
+// A catalog module can also be assigned. Keep its entry context ahead of the saved room.
+export function studentReadingFromClassroom(
+  location: { state?: { fromClassroom?: boolean; readingActivity?: { roomId?: string } } | null; search?: string },
+  saved?: { roomId?: string | null; activityAssignmentId?: string | null } | null,
+) {
+  if (typeof location.state?.fromClassroom === "boolean") return location.state.fromClassroom;
+  const query = new URLSearchParams(location.search);
+  return Boolean(location.state?.readingActivity?.roomId || query.get("roomId") || query.get("assignmentId")
+    || query.get("activityAssignmentId") || saved?.roomId || saved?.activityAssignmentId);
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The saved M5 reading result. Null unless the saved link is a valid ID, so a broken link is never followed. */

@@ -48,6 +48,12 @@
 .rf-shell :is(aside.rf-sidebar, .rf-sidebar-scroll)::-webkit-scrollbar { display: none; width: 0; height: 0; }
 /* Links keep their full height inside the scroller instead of shrinking to fit. */
 .rf-shell .rf-sidebar-scroll > * { flex-shrink: 0; }
+
+.rf-sidebar-scroll .basa-sidebar-item--active {
+  background: rgba(255, 255, 255, .42);
+  color: var(--basa-navy);
+  box-shadow: inset 4px 0 var(--basa-navy);
+}
 .rf-shell .rf-sidebar :is(a,button) { min-height: 44px; }
 .rf-shell .rf-sidebar svg { flex-shrink: 0; }
 .rf-shell :is(.rf-sidebar,.basa-header,.m3-topbar) :is(a,button):focus-visible,

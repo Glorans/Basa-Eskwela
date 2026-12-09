@@ -234,6 +234,8 @@ const filipino = {
   "Question ": "Tanong ",
   "Choose one answer": "Pumili ng isang sagot",
   "Hint: ": "Pahiwatig: ",
+  "Show hint": "Ipakita ang pahiwatig",
+  "Hint": "Pahiwatig",
   "Review answer feedback": "Balikan ang puna sa sagot",
   "Your first answer:": "Ang una mong sagot:",
   "Previous Question": "Nakaraang Tanong",
