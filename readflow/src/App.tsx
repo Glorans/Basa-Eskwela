@@ -13,6 +13,7 @@ import Settings from "./modules/module1/pages/Settings";
 import UserManagementPage from "./modules/module1/pages/admin/UserManagementPage";
 import TeacherInvitationsPage from "./modules/module1/pages/admin/TeacherInvitationsPage";
 import CreateSchoolAdminPage from "./modules/module1/pages/admin/CreateSchoolAdminPage";
+import ActivityLogPage from "./modules/system-admin/ActivityLogPage";
 import SchoolsPage from "./modules/module1/pages/admin/SchoolsPage";
 import { DIAGNOSTIC_LEARNER_ROLES } from "./modules/module1/utils/authOnboarding";
 
@@ -323,6 +324,7 @@ function App() {
             <Route path="school-admins/new" element={<CreateSchoolAdminPage />} />
             {/* M1 F8 Create School (System Admin only; re-checked on the server). */}
             <Route path="schools" element={<SchoolsPage />} />
+            <Route path="activity-log" element={<ActivityLogPage />} />
             <Route path="analytics" element={<SystemAdminOverviewPage />} />
             <Route path="independent-learners" element={<SystemAdminLearnerPerformancePage />} />
             {/* M2 F6 + F10 - initial diagnostic and Independent Learner reassessment packages */}
